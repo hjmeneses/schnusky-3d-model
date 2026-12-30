@@ -1,0 +1,5 @@
+earth.jpg
+  Blue Marble: Next Generation, July 2004, with topography and bathymetry.
+  NASA Earth Observatory (Reto Stockli). Public domain; NASA asks to be credited as the source.
+  https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/
+  Resized from 5400x2700 to 4096x2048 for this plugin.

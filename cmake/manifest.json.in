@@ -1,0 +1,16 @@
+{
+  "display_name": "Schnusky 3D Model for OBS",
+  "id": "com.github.hjmeneses.schnusky-3d-model",
+  "version": "@PLUGIN_VERSION@",
+  "authors": ["hjmeneses"],
+  "name": "schnusky-3d-model",
+  "description": "A 3D globe that turns and zooms from one scene to the next, with a saved pose for each scene",
+  "os_arch": "windows-x64, macos, ubuntu-x86_64",
+  "urls": {
+    "repository": "https://github.com/hjmeneses/schnusky-3d-model",
+    "website": "https://github.com/hjmeneses/schnusky-3d-model",
+    "support": "https://github.com/hjmeneses/schnusky-3d-model/issues"
+  },
+  "has_banner": false,
+  "has_icon": false
+}

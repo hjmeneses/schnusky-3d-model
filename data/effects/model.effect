@@ -1,0 +1,145 @@
+// Schnusky 3D Model. SPDX-License-Identifier: GPL-2.0-or-later
+// Todo se calcula en luz lineal; el framebuffer sRGB la codifica al escribir.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+
+// A dónde van los ejes x, y, z del modelo (x = derecha, y = arriba, z = hacia la cámara)
+uniform float3 axis_x;
+uniform float3 axis_y;
+uniform float3 axis_z;
+
+uniform float3 light_dir;     // hacia la luz, en los ejes de la cámara
+uniform float night;          // 0 = sin sombra, 1 = la noche queda negra
+uniform float3 air_color;
+uniform float air;            // 0 = sin atmósfera
+uniform float camera_distance;
+uniform float outline_radius; // radio con el que se ve la esfera, por la perspectiva
+
+sampler_state map_sampler {
+	Filter        = Anisotropy;
+	MaxAnisotropy = 16;
+	AddressU      = Wrap;
+	AddressV      = Clamp;
+};
+
+sampler_state linear_clamp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct MeshIn {
+	float4 pos  : POSITION;
+	float3 norm : NORMAL;
+	float2 uv   : TEXCOORD0;
+};
+
+struct MeshOut {
+	float4 pos   : POSITION;
+	float2 uv    : TEXCOORD0;
+	float3 norm  : TEXCOORD1;
+	float3 place : TEXCOORD2;
+};
+
+struct FlatIn {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+struct FlatOut {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+float3 turned(float3 v)
+{
+	return axis_x * v.x + axis_y * v.y + axis_z * v.z;
+}
+
+MeshOut VSMesh(MeshIn v_in)
+{
+	MeshOut v_out;
+	v_out.place = turned(v_in.pos.xyz);
+	v_out.norm = turned(v_in.norm);
+	v_out.pos = mul(float4(v_out.place, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+FlatOut VSFlat(FlatIn v_in)
+{
+	FlatOut v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+// Cuánto sol recibe una superficie; el paso del día a la noche es gradual, como con aire de por medio
+float sunlight(float facing)
+{
+	float direct = saturate(facing);
+	float dusk = smoothstep(-0.18, 0.3, facing);
+	return dusk * (0.25 + 0.75 * sqrt(direct));
+}
+
+float4 PSGlobe(MeshOut v_in) : TARGET
+{
+	float3 n = normalize(v_in.norm);
+	float3 to_camera = normalize(float3(0.0, 0.0, camera_distance) - v_in.place);
+	float facing = dot(n, light_dir);
+	float lit = lerp(1.0, sunlight(facing), night);
+	float3 ground = image.Sample(map_sampler, v_in.uv).rgb;
+
+	// El aire se ve más cerca de la orilla, donde la mirada lo atraviesa de lado
+	float side = 1.0 - saturate(dot(n, to_camera));
+	float haze = saturate(air * (0.06 + 0.75 * side * side * side));
+	float air_lit = lerp(1.0, smoothstep(-0.3, 0.5, facing), night);
+	float3 color = ground * lit * (1.0 - haze) + air_color * haze * air_lit;
+	return float4(color, 1.0);
+}
+
+// Resplandor alrededor de la esfera: un cuadro de 3 x 3 que pasa por su centro
+float4 PSAir(FlatOut v_in) : TARGET
+{
+	float2 p = (v_in.uv - 0.5) * 3.0;
+	float r = length(p);
+	float height = max(r - outline_radius, 0.0);
+	float facing = dot(p / max(r, 0.001), light_dir.xy) + 0.35 * light_dir.z;
+	float air_lit = lerp(1.0, smoothstep(-0.35, 0.6, facing), night);
+	float fade = 1.0 - smoothstep(0.2, 0.42, height);
+	float glow = air * air_lit * fade * (0.5 * exp(-height * 55.0) + 0.16 * exp(-height * 12.0));
+	return float4(air_color * glow, glow);
+}
+
+float4 PSCopy(FlatOut v_in) : TARGET
+{
+	return image.Sample(linear_clamp, v_in.uv);
+}
+
+technique Globe
+{
+	pass
+	{
+		vertex_shader = VSMesh(v_in);
+		pixel_shader  = PSGlobe(v_in);
+	}
+}
+
+technique Air
+{
+	pass
+	{
+		vertex_shader = VSFlat(v_in);
+		pixel_shader  = PSAir(v_in);
+	}
+}
+
+technique Copy
+{
+	pass
+	{
+		vertex_shader = VSFlat(v_in);
+		pixel_shader  = PSCopy(v_in);
+	}
+}
