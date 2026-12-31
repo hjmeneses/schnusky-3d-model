@@ -18,7 +18,7 @@ Fuente para OBS Studio con un **globo terráqueo o un modelo 3D tuyo que gira y 
 
 <img src="images/ajedrez.jpg" alt="Un tablero de ajedrez con piezas de mármol y vidrio en tres momentos del cambio de escena" width="900">
 
-**Estado:** versión 0.1.0, compilada para OBS 33. Lo que se ha probado y lo que falta está en [TESTING.md](TESTING.md).
+**Estado:** versión 0.1.1, compilada para OBS 33. Lo que se ha probado y lo que falta está en [TESTING.md](TESTING.md).
 
 ## Descarga e instalación
 
@@ -101,7 +101,7 @@ An OBS Studio source with a **globe, or a 3D model of your own, that spins and z
 
 <img src="images/ajedrez.jpg" alt="A chess board with marble and glass pieces at three moments of a scene change" width="900">
 
-**Status:** version 0.1.0, built for OBS 33. What has and has not been tested is in [TESTING.md](TESTING.md).
+**Status:** version 0.1.1, built for OBS 33. What has and has not been tested is in [TESTING.md](TESTING.md).
 
 ### Download and install
 
