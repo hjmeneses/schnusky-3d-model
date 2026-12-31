@@ -57,7 +57,7 @@ build_tests\Release\render-scenes.exe [-gl] "C:/Program Files/obs-studio" <dll> 
 
 **Prueba de humo:** fuente `schnusky_3d_model`. **Shaders revisados:** `data/effects/model.effect`.
 
-**Estado al 2026-12-31 (0.1.0, sin publicar)**
+**Estado al 2026-12-31 (0.1.0)**
 
 Probado:
 - Windows, libobs 33 sin ventana, D3D11 y OpenGL: fundido, corte, duración de la transición, vueltas de más, mapa de otro tamaño, imagen que no existe, 22 s oculto y de regreso. El cuadro de México, el que se queda quieto, es idéntico en D3D11 y OpenGL.
@@ -132,7 +132,7 @@ build_tests\Release\render-scenes.exe [-gl] "C:/Program Files/obs-studio" <dll> 
 
 **Smoke test:** source `schnusky_3d_model`. **Shaders checked:** `data/effects/model.effect`.
 
-**Status on 2026-12-31 (0.1.0, unreleased)**
+**Status on 2026-12-31 (0.1.0)**
 
 Tested:
 - Windows, libobs 33 with no window, D3D11 and OpenGL: fade, cut, transition-length movement, extra turns, a map of another size, a missing image, 22 s hidden and back. The Mexico frame, the one that stays still, is identical in D3D11 and OpenGL.

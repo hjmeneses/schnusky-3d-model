@@ -18,7 +18,15 @@ Fuente para OBS Studio con un **globo terráqueo o un modelo 3D tuyo que gira y 
 
 <img src="images/ajedrez.jpg" alt="Un tablero de ajedrez con piezas de mármol y vidrio en tres momentos del cambio de escena" width="900">
 
-**Estado:** en desarrollo (0.1.0, sin versión publicada). Lo que se ha probado y lo que falta está en [TESTING.md](TESTING.md).
+**Estado:** versión 0.1.0, compilada para OBS 33. Lo que se ha probado y lo que falta está en [TESTING.md](TESTING.md).
+
+## Descarga e instalación
+
+Descarga el último [release](https://github.com/hjmeneses/schnusky-3d-model/releases/latest) (requiere OBS 33):
+
+- **Windows:** con OBS cerrado, descomprime el `.zip` en `C:\ProgramData\obs-studio\plugins`.
+- **Ubuntu:** `sudo apt install ./schnusky-3d-model-<versión>-x86_64-linux-gnu.deb`.
+- **macOS:** instala el `.pkg`. Solo se ha comprobado que compila.
 
 ## Cómo se usa
 
@@ -93,7 +101,15 @@ An OBS Studio source with a **globe, or a 3D model of your own, that spins and z
 
 <img src="images/ajedrez.jpg" alt="A chess board with marble and glass pieces at three moments of a scene change" width="900">
 
-**Status:** in development (0.1.0, no release yet). What has and has not been tested is in [TESTING.md](TESTING.md).
+**Status:** version 0.1.0, built for OBS 33. What has and has not been tested is in [TESTING.md](TESTING.md).
+
+### Download and install
+
+Download the latest [release](https://github.com/hjmeneses/schnusky-3d-model/releases/latest) (requires OBS 33):
+
+- **Windows:** with OBS closed, unzip the `.zip` into `C:\ProgramData\obs-studio\plugins`.
+- **Ubuntu:** `sudo apt install ./schnusky-3d-model-<version>-x86_64-linux-gnu.deb`.
+- **macOS:** install the `.pkg`. It has only been checked that it builds.
 
 ### How to use it
 
