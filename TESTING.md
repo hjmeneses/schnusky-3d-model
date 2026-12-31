@@ -50,8 +50,10 @@ ctest --test-dir build_tests -C Release
 cmake -S tests -B build_tests -DOBS_DEPS="$PWD\.deps"
 cmake --build build_tests --config Release
 $env:PATH = "C:\Program Files\obs-studio\bin\64bit;$env:PATH"
-build_tests\Release\render-scenes.exe [-gl] "C:/Program Files/obs-studio" <dll> <carpeta data> <prefijo> [timing=1] [canvas=10] [hide=20] [model=<archivo.glb>] [wait=8]
+build_tests\Release\render-scenes.exe [-gl] "C:/Program Files/obs-studio" <dll> <carpeta data> <prefijo> [timing=1] [canvas=10] [hide=20] [model=<archivo.glb>] [wait=8] [output=1920x1080] [near=<lon>,<lat>,<tamaño>]
 ```
+
+Los modelos con relieve se prueban también a 1080p y de cerca (`output=1920x1080 near=35,8,200`): en la 0.1.0 el relieve desaparecía al acercarse y a 1280x720 no se notaba.
 
 **Archivos `.glb` dañados** (`tests/damage-models.c`, en Linux con el detector de errores de memoria): altera modelos al azar y comprueba que ninguno tumbe el lector. El comando está al principio del archivo.
 
@@ -125,8 +127,10 @@ ctest --test-dir build_tests -C Release
 cmake -S tests -B build_tests -DOBS_DEPS="$PWD\.deps"
 cmake --build build_tests --config Release
 $env:PATH = "C:\Program Files\obs-studio\bin\64bit;$env:PATH"
-build_tests\Release\render-scenes.exe [-gl] "C:/Program Files/obs-studio" <dll> <data folder> <prefix> [timing=1] [canvas=10] [hide=20] [model=<file.glb>] [wait=8]
+build_tests\Release\render-scenes.exe [-gl] "C:/Program Files/obs-studio" <dll> <data folder> <prefix> [timing=1] [canvas=10] [hide=20] [model=<file.glb>] [wait=8] [output=1920x1080] [near=<lon>,<lat>,<size>]
 ```
+
+Models with relief are also tested at 1080p and up close (`output=1920x1080 near=35,8,200`): in 0.1.0 relief vanished when zooming in, and it did not show at 1280x720.
 
 **Damaged `.glb` files** (`tests/damage-models.c`, on Linux with the memory error checker): alters models at random and checks that none of them takes the reader down. The command is at the top of the file.
 

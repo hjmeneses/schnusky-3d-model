@@ -8,6 +8,8 @@
  *   canvas=8 | 10 | hdr    lienzo NV12, P010 SDR o P010 PQ
  *   wait=<segundos>        para que cargue el modelo antes del primer cuadro
  *   hide=<segundos>        al final, ese tiempo sin verse y de regreso
+ *   output=1920x1080       tamaño del lienzo; lo normal es 1280x720
+ *   near=<lon>,<lat>,<tamaño>  pose de la segunda escena, para ver algo de cerca
  */
 #include <obs.h>
 #include <util/dstr.h>
@@ -17,8 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define WIDTH 1280
-#define HEIGHT 720
+static int canvas_width = 1280, canvas_height = 720;
 
 static int warnings;
 
@@ -70,19 +71,19 @@ static void save_frame(const char *prefix, const char *name)
 	obs_enter_graphics();
 	// Pasa por aquí para que los lienzos de 8 bits, 10 bits y HDR salgan todos en sRGB de 8 bits
 	gs_texrender_t *flat = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
-	if (gs_texrender_begin(flat, WIDTH, HEIGHT)) {
+	if (gs_texrender_begin(flat, canvas_width, canvas_height)) {
 		gs_effect_t *plain = obs_get_base_effect(OBS_EFFECT_DEFAULT);
-		gs_ortho(0.0f, WIDTH, 0.0f, HEIGHT, -100.0f, 100.0f);
+		gs_ortho(0.0f, (float)canvas_width, 0.0f, (float)canvas_height, -100.0f, 100.0f);
 		gs_enable_framebuffer_srgb(true);
 		gs_enable_blending(false);
 		gs_effect_set_texture_srgb(gs_effect_get_param_by_name(plain, "image"), obs_get_main_texture());
 		while (gs_effect_loop(plain, "Draw"))
-			gs_draw_sprite(NULL, 0, WIDTH, HEIGHT);
+			gs_draw_sprite(NULL, 0, canvas_width, canvas_height);
 		gs_enable_blending(true);
 		gs_enable_framebuffer_srgb(false);
 		gs_texrender_end(flat);
 	}
-	gs_stagesurf_t *stage = gs_stagesurface_create(WIDTH, HEIGHT, GS_RGBA);
+	gs_stagesurf_t *stage = gs_stagesurface_create(canvas_width, canvas_height, GS_RGBA);
 	gs_stage_texture(stage, gs_texrender_get_texture(flat));
 	uint8_t *data;
 	uint32_t linesize;
@@ -91,9 +92,9 @@ static void save_frame(const char *prefix, const char *name)
 		dstr_printf(&path, "%s-%s.ppm", prefix, name);
 		FILE *f = fopen(path.array, "wb");
 		if (f) {
-			fprintf(f, "P6\n%d %d\n255\n", WIDTH, HEIGHT);
-			for (int y = 0; y < HEIGHT; y++) {
-				for (int x = 0; x < WIDTH; x++) {
+			fprintf(f, "P6\n%d %d\n255\n", canvas_width, canvas_height);
+			for (int y = 0; y < canvas_height; y++) {
+				for (int x = 0; x < canvas_width; x++) {
 					fwrite(data + (size_t)y * linesize + (size_t)x * 4, 1, 3, f);
 				}
 			}
@@ -123,8 +124,8 @@ static double gpu_ms(obs_source_t *model)
 		gs_timer_range_begin(range);
 		gs_timer_begin(timer);
 		gs_texrender_reset(target);
-		if (gs_texrender_begin(target, WIDTH, HEIGHT)) {
-			gs_ortho(0.0f, WIDTH, 0.0f, HEIGHT, -100.0f, 100.0f);
+		if (gs_texrender_begin(target, canvas_width, canvas_height)) {
+			gs_ortho(0.0f, (float)canvas_width, 0.0f, (float)canvas_height, -100.0f, 100.0f);
 			obs_source_video_render(model);
 			gs_texrender_end(target);
 		}
@@ -189,6 +190,7 @@ int main(int argc, char **argv)
 	}
 	const char *transition = "fade_transition", *canvas = "8";
 	int hide = 0, wait = 2;
+	double lon = -99.13, lat = 19.43, size = 220;
 	for (int i = 4; i < argc - 1 - gl; i++) {
 		if (strncmp(arg[i], "transition=", 11) == 0)
 			transition = arg[i] + 11;
@@ -198,6 +200,10 @@ int main(int argc, char **argv)
 			hide = atoi(arg[i] + 5);
 		else if (strncmp(arg[i], "wait=", 5) == 0)
 			wait = atoi(arg[i] + 5);
+		else if (strncmp(arg[i], "output=", 7) == 0)
+			sscanf(arg[i] + 7, "%dx%d", &canvas_width, &canvas_height);
+		else if (strncmp(arg[i], "near=", 5) == 0)
+			sscanf(arg[i] + 5, "%lf,%lf,%lf", &lon, &lat, &size);
 	}
 	const bool hdr = strcmp(canvas, "hdr") == 0;
 
@@ -214,10 +220,10 @@ int main(int argc, char **argv)
 		.graphics_module = graphics.array,
 		.fps_num = 60,
 		.fps_den = 1,
-		.base_width = WIDTH,
-		.base_height = HEIGHT,
-		.output_width = WIDTH,
-		.output_height = HEIGHT,
+		.base_width = canvas_width,
+		.base_height = canvas_height,
+		.output_width = canvas_width,
+		.output_height = canvas_height,
 		.output_format = strcmp(canvas, "8") == 0 ? VIDEO_FORMAT_NV12 : VIDEO_FORMAT_P010,
 		.colorspace = hdr ? VIDEO_CS_2100_PQ : VIDEO_CS_709,
 		.range = VIDEO_RANGE_PARTIAL,
@@ -245,7 +251,7 @@ int main(int argc, char **argv)
 			continue;
 		*eq = 0;
 		if (strcmp(arg[i], "transition") == 0 || strcmp(arg[i], "canvas") == 0 || strcmp(arg[i], "hide") == 0 ||
-		    strcmp(arg[i], "wait") == 0)
+		    strcmp(arg[i], "wait") == 0 || strcmp(arg[i], "near") == 0 || strcmp(arg[i], "output") == 0)
 			continue;
 		const double number = strtod(eq + 1, &end);
 		if (end != eq + 1 && *end == 0)
@@ -263,15 +269,14 @@ int main(int argc, char **argv)
 		scenes[i] = obs_scene_create(names[i]);
 		obs_data_t *cs = obs_data_create();
 		obs_data_set_int(cs, "color", colors[i]);
-		obs_data_set_int(cs, "width", WIDTH);
-		obs_data_set_int(cs, "height", HEIGHT);
+		obs_data_set_int(cs, "width", canvas_width);
+		obs_data_set_int(cs, "height", canvas_height);
 		obs_source_t *back = obs_source_create_private("color_source_v3", "fondo", cs);
 		obs_scene_add(scenes[i], back);
 		obs_source_release(back);
 		obs_data_release(cs);
 	}
-	obs_data_t *pose[3] = {make_pose(scenes[0], 10, 15, 80, 0, 0, 6),
-			       make_pose(scenes[1], -99.13, 19.43, 220, 0, 0, 0),
+	obs_data_t *pose[3] = {make_pose(scenes[0], 10, 15, 80, 0, 0, 6), make_pose(scenes[1], lon, lat, size, 0, 0, 0),
 			       make_pose(scenes[2], 140, -10, 30, 33, 30, 12)};
 	for (int i = 0; i < 3; i++) {
 		obs_data_array_push_back(poses, pose[i]);

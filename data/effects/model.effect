@@ -164,13 +164,23 @@ float3 bumped(float3 n, float3 place, float2 uv, float3 bump)
 	float3 dy = ddy(place);
 	float2 du = ddx(uv);
 	float2 dv = ddy(uv);
+	// Sin cambio en la textura no hay relieve. Todo se lleva a tamaño 1 para que no dependa del
+	// acercamiento: de cerca, los cambios entre pixeles son muy pequeños.
+	float change = max(dot(du, du), dot(dv, dv));
+	float reach = max(dot(dx, dx), dot(dy, dy));
+	if (change < 0.00000000000001 || reach <= 0.0)
+		return n;
+	du /= sqrt(change);
+	dv /= sqrt(change);
+	dx /= sqrt(reach);
+	dy /= sqrt(reach);
 	float3 across_y = cross(dy, n);
 	float3 across_x = cross(n, dx);
 	float side = dot(dx, across_y) < 0.0 ? -1.0 : 1.0;
 	float3 t = (across_y * du.x + across_x * dv.x) * side;
 	float3 b = (across_y * du.y + across_x * dv.y) * side;
 	float size = max(dot(t, t), dot(b, b));
-	if (size < 0.00000000000001)
+	if (size < 0.000000000001)
 		return n;
 	// En glTF la imagen empieza arriba, pero su verde apunta hacia arriba
 	return normalize((t * bump.x - b * bump.y) / sqrt(size) + n * bump.z);
