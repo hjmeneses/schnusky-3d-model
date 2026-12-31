@@ -2,7 +2,7 @@
 
 *English below.*
 
-Fuente para OBS Studio con un **globo terráqueo 3D que gira y se acerca al pasar de una escena a otra**, como la transición Transformación de PowerPoint. Pones la misma fuente en varias escenas, guardas una pose en cada una y, al cambiar de escena, el globo viaja de una pose a la otra.
+Fuente para OBS Studio con un **globo terráqueo o un modelo 3D tuyo que gira y se acerca al pasar de una escena a otra**, como la transición Transformación de PowerPoint. Pones la misma fuente en varias escenas, guardas una pose en cada una y, al cambiar de escena, el modelo viaja de una pose a la otra.
 
 <img src="images/movimiento.jpg" alt="Cuatro cuadros del cambio de escena: el globo gira desde África hasta quedar cerca de México" width="900">
 
@@ -12,29 +12,43 @@ Fuente para OBS Studio con un **globo terráqueo 3D que gira y se acerca al pasa
 - **Vueltas de más** antes de llegar, si quieres que el viaje se note.
 - **Luz, noche y atmósfera** ajustables, sobre fondo transparente. Encima acepta cualquier filtro de OBS.
 - **Cambia el mapa** por cualquier imagen de 2:1: la Luna, Marte o un planeta inventado.
+- **O cambia el globo por un modelo `.glb`**, con sus materiales: metal, relieve, vidrio, partes que brillan y transparencias.
 
 <img src="images/escenas.jpg" alt="El mismo globo en tres escenas: completo, cerca de México y pequeño en una esquina" width="900">
 
-**Estado:** en desarrollo (0.1.0, sin versión publicada). Por ahora el único modelo es el globo; los modelos `.glb` son el siguiente paso. Lo que se ha probado y lo que falta está en [TESTING.md](TESTING.md).
+<img src="images/ajedrez.jpg" alt="Un tablero de ajedrez con piezas de mármol y vidrio en tres momentos del cambio de escena" width="900">
+
+**Estado:** en desarrollo (0.1.0, sin versión publicada). Lo que se ha probado y lo que falta está en [TESTING.md](TESTING.md).
 
 ## Cómo se usa
 
 1. En la primera escena: **+** en Fuentes → **Modelo 3D Schnusky**.
-2. En las demás escenas agrega **la misma fuente** (**+** → *Añadir existente*, o copiar y *Pegar (referencia)*). Si la duplicas, serán dos globos distintos y no habrá movimiento entre ellos.
-3. Abre Propiedades, acomoda el globo y presiona **Guardar pose para esta escena**. Cambia de escena y repite.
+2. En las demás escenas agrega **la misma fuente** (**+** → *Añadir existente*, o copiar y *Pegar (referencia)*). Si la duplicas, serán dos modelos distintos y no habrá movimiento entre ellos.
+3. Abre Propiedades, acomoda el modelo y presiona **Guardar pose para esta escena**. Cambia de escena y repite.
 
 Conviene saber:
 
-- Una escena **sin pose guardada** deja el globo como estaba.
+- Una escena **sin pose guardada** deja el modelo como estaba.
 - En **modo estudio** los botones guardan la pose de la escena en vista previa. Como es una sola fuente, lo que muevas al acomodarla también se ve en el programa.
 - **Cancelar** en Propiedades deshace también las poses guardadas desde que abriste la ventana, y **Predeterminados** borra todas.
-- Si el globo no se estaba viendo en la escena anterior, aparece ya en su pose.
+- Si el modelo no se estaba viendo en la escena anterior, aparece ya en su pose.
+
+## Modelos .glb
+
+El `.glb` es el formato 3D que exportan Blender, Sketchfab y casi todos los programas; trae la forma, los materiales y las texturas en un solo archivo. Elígelo en **Modelo (.glb)**, arriba en Propiedades. Si lo dejas vacío, vuelve el globo.
+
+- El modelo se centra y se ajusta solo al tamaño de la fuente, sin importar en qué unidades venga.
+- Se carga en segundo plano, sin detener el video.
+- Las texturas de más de 2048 px se reducen a ese tamaño.
+- **No se admite** la geometría comprimida con Draco o meshopt (Propiedades lo avisa), los `.gltf` con archivos sueltos ni las animaciones: un personaje sale en su postura inicial.
+- El vidrio es una aproximación: deja ver lo que hay detrás, sin deformarlo.
 
 ## Ajustes
 
+- **Modelo (.glb):** vacío muestra el globo.
 - **Pose:** longitud, latitud, inclinación, tamaño (más de 100 % se sale del cuadro y se ve de cerca), posición y giro continuo en grados por segundo.
 - **Movimiento entre escenas:** duración propia o la de la transición, segundos y vueltas de más. Con un corte, que no dura nada, se usan los segundos.
-- **Apariencia:** mapa, dirección de la luz, oscuridad de la noche, atmósfera y su color.
+- **Apariencia:** dirección de la luz. En el globo, además, mapa, oscuridad de la noche, atmósfera y su color; en los modelos, fuerza de la luz y luz de alrededor.
 - **Ancho y alto** de la fuente. Vienen del tamaño del lienzo.
 
 ## Compilar
@@ -51,6 +65,10 @@ cmake --install build_x64 --config RelWithDebInfo --prefix release
 
 El mapa es *Blue Marble: Next Generation* (julio de 2004), de NASA Earth Observatory, reducido a 4096×2048. Ver [CREDITS.txt](data/maps/CREDITS.txt).
 
+Los modelos se leen con [cgltf](https://github.com/jkuhlmann/cgltf) (MIT) y sus texturas con [stb_image](https://github.com/nothings/stb) (dominio público).
+
+El ajedrez de la imagen es [A Beautiful Game](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ABeautifulGame): modelo original de Moeen Sayed y Mujtaba Sayed (MaterialX Project), conversión a glTF de Ed Mackey ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). No viene con el plugin.
+
 ## Transparencia y uso de IA
 
 El código, los shaders, las pruebas y la documentación de este plugin se escribieron con asistentes de programación de IA, bajo la dirección del autor. Qué se ha probado, en qué sistema y qué no, está en [TESTING.md](TESTING.md).
@@ -59,7 +77,7 @@ El código, los shaders, las pruebas y la documentación de este plugin se escri
 
 ## English
 
-An OBS Studio source with a **3D globe that spins and zooms as you go from one scene to another**, like PowerPoint's Morph transition. Put the same source in several scenes, save a pose in each one, and the globe travels from one pose to the next when you switch.
+An OBS Studio source with a **globe, or a 3D model of your own, that spins and zooms as you go from one scene to another**, like PowerPoint's Morph transition. Put the same source in several scenes, save a pose in each one, and the model travels from one pose to the next when you switch.
 
 <img src="images/movimiento.jpg" alt="Four frames of a scene change: the globe turns from Africa until it is close to Mexico" width="900">
 
@@ -69,29 +87,43 @@ An OBS Studio source with a **3D globe that spins and zooms as you go from one s
 - **Extra turns** before arriving, if you want the trip to be noticed.
 - Adjustable **light, night and atmosphere** over a transparent background. Any OBS filter works on top.
 - **Swap the map** for any 2:1 image: the Moon, Mars or a planet of your own.
+- **Or swap the globe for a `.glb` model**, with its materials: metal, relief, glass, glowing parts and transparency.
 
 <img src="images/escenas.jpg" alt="The same globe in three scenes: whole, close to Mexico, and small in a corner" width="900">
 
-**Status:** in development (0.1.0, no release yet). The globe is the only model for now; `.glb` models are the next step. What has and has not been tested is in [TESTING.md](TESTING.md).
+<img src="images/ajedrez.jpg" alt="A chess board with marble and glass pieces at three moments of a scene change" width="900">
+
+**Status:** in development (0.1.0, no release yet). What has and has not been tested is in [TESTING.md](TESTING.md).
 
 ### How to use it
 
 1. In the first scene: **+** under Sources → **Schnusky 3D Model**.
-2. In the other scenes add **the same source** (**+** → *Add Existing*, or copy and *Paste (Reference)*). If you duplicate it you get two separate globes and nothing moves between them.
-3. Open Properties, arrange the globe and press **Save pose for this scene**. Switch scenes and repeat.
+2. In the other scenes add **the same source** (**+** → *Add Existing*, or copy and *Paste (Reference)*). If you duplicate it you get two separate models and nothing moves between them.
+3. Open Properties, arrange the model and press **Save pose for this scene**. Switch scenes and repeat.
 
 Good to know:
 
-- A scene **without a saved pose** leaves the globe as it was.
+- A scene **without a saved pose** leaves the model as it was.
 - In **studio mode** the buttons save the pose of the preview scene. It is a single source, so whatever you move while arranging it also shows on program.
 - **Cancel** in Properties also undoes the poses saved since you opened the window, and **Defaults** deletes them all.
-- If the globe was not visible in the previous scene, it appears already in its pose.
+- If the model was not visible in the previous scene, it appears already in its pose.
+
+### .glb models
+
+`.glb` is the 3D format that Blender, Sketchfab and most programs export; shape, materials and textures come in a single file. Choose it in **Model (.glb)**, at the top of Properties. Leave it empty to get the globe back.
+
+- The model is centered and fitted to the source by itself, whatever units it was made in.
+- It loads in the background, without stalling the video.
+- Textures over 2048 px are reduced to that size.
+- **Not supported:** geometry compressed with Draco or meshopt (Properties tells you), `.gltf` with loose files, and animations: a character shows in its initial posture.
+- Glass is an approximation: it lets you see what is behind it, without bending it.
 
 ### Settings
 
+- **Model (.glb):** empty shows the globe.
 - **Pose:** longitude, latitude, tilt, size (above 100 % it leaves the frame and you see it up close), position, and continuous spin in degrees per second.
 - **Movement between scenes:** its own duration or the transition's, seconds, and extra turns. With a cut, which has no length, the seconds are used.
-- **Look:** map, light direction, night darkness, atmosphere and its color.
+- **Look:** light direction. The globe also has map, night darkness, atmosphere and its color; models have light strength and surrounding light.
 - **Width and height** of the source. They default to the canvas size.
 
 ### Build
@@ -107,6 +139,10 @@ cmake --install build_x64 --config RelWithDebInfo --prefix release
 ### Credits
 
 The map is *Blue Marble: Next Generation* (July 2004) by NASA Earth Observatory, resized to 4096×2048. See [CREDITS.txt](data/maps/CREDITS.txt).
+
+Models are read with [cgltf](https://github.com/jkuhlmann/cgltf) (MIT) and their textures with [stb_image](https://github.com/nothings/stb) (public domain).
+
+The chess set in the picture is [A Beautiful Game](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ABeautifulGame): original model by Moeen Sayed and Mujtaba Sayed (MaterialX Project), glTF conversion by Ed Mackey ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). It does not come with the plugin.
 
 ### Development Transparency & AI Disclosure
 

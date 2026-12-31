@@ -6,6 +6,7 @@
  * La carpeta bin/64bit de OBS debe estar en PATH. clave=valor va a los ajustes de la fuente, salvo:
  *   transition=<id de la transición>
  *   canvas=8 | 10 | hdr    lienzo NV12, P010 SDR o P010 PQ
+ *   wait=<segundos>        para que cargue el modelo antes del primer cuadro
  *   hide=<segundos>        al final, ese tiempo sin verse y de regreso
  */
 #include <obs.h>
@@ -29,7 +30,7 @@ static void log_handler(int level, const char *fmt, va_list args, void *param)
 	if (level <= LOG_WARNING) {
 		warnings++;
 		fprintf(stderr, "  [log] %s\n", line);
-	} else if (strstr(line, "Loading up") || strstr(line, "loaded successfully")) {
+	} else if (strstr(line, "Loading up") || strstr(line, "loaded successfully") || strstr(line, " triangles,")) {
 		printf("%s\n", line);
 	}
 }
@@ -171,6 +172,13 @@ static void print_sliders(obs_source_t *model, const char *when)
 	obs_data_release(s);
 }
 
+static void print_lagged(const char *when)
+{
+	static uint32_t before;
+	printf("cuadros atrasados %s: %u\n", when, obs_get_lagged_frames() - before);
+	before = obs_get_lagged_frames();
+}
+
 int main(int argc, char **argv)
 {
 	const bool gl = argc > 1 && strcmp(argv[1], "-gl") == 0;
@@ -180,7 +188,7 @@ int main(int argc, char **argv)
 		return 2;
 	}
 	const char *transition = "fade_transition", *canvas = "8";
-	int hide = 0;
+	int hide = 0, wait = 2;
 	for (int i = 4; i < argc - 1 - gl; i++) {
 		if (strncmp(arg[i], "transition=", 11) == 0)
 			transition = arg[i] + 11;
@@ -188,11 +196,13 @@ int main(int argc, char **argv)
 			canvas = arg[i] + 7;
 		else if (strncmp(arg[i], "hide=", 5) == 0)
 			hide = atoi(arg[i] + 5);
+		else if (strncmp(arg[i], "wait=", 5) == 0)
+			wait = atoi(arg[i] + 5);
 	}
 	const bool hdr = strcmp(canvas, "hdr") == 0;
 
 	base_set_log_handler(log_handler, NULL);
-	if (!obs_startup("es-ES", NULL, NULL))
+	if (!obs_startup("es-ES", getenv("TEMP"), NULL))
 		return 2;
 	obs_set_ui_task_handler(run_task);
 
@@ -234,7 +244,8 @@ int main(int argc, char **argv)
 		if (!eq)
 			continue;
 		*eq = 0;
-		if (strcmp(arg[i], "transition") == 0 || strcmp(arg[i], "canvas") == 0 || strcmp(arg[i], "hide") == 0)
+		if (strcmp(arg[i], "transition") == 0 || strcmp(arg[i], "canvas") == 0 || strcmp(arg[i], "hide") == 0 ||
+		    strcmp(arg[i], "wait") == 0)
 			continue;
 		const double number = strtod(eq + 1, &end);
 		if (end != eq + 1 && *end == 0)
@@ -277,8 +288,9 @@ int main(int argc, char **argv)
 	obs_source_t *fade = obs_source_create(transition, "transicion", NULL, NULL);
 	obs_transition_set(fade, obs_scene_get_source(scenes[0]));
 	obs_set_output_source(0, fade);
-	os_sleep_ms(2500);
+	os_sleep_ms((uint32_t)wait * 1000 + 500);
 	print_sliders(model, "en Inicio");
+	print_lagged("al cargar");
 	save_frame(arg[3], "0-inicio");
 
 	obs_transition_start(fade, OBS_TRANSITION_MODE_AUTO, 1000, obs_scene_get_source(scenes[1]));
@@ -299,6 +311,7 @@ int main(int argc, char **argv)
 	print_sliders(model, "en Charla");
 	save_frame(arg[3], "5-charla");
 
+	print_lagged("en los cambios de escena");
 	if (hide) {
 		// Mexico no gira: al volver debe verse idéntico
 		obs_transition_start(fade, OBS_TRANSITION_MODE_AUTO, 300, obs_scene_get_source(scenes[1]));
@@ -314,6 +327,7 @@ int main(int argc, char **argv)
 		os_sleep_ms(100);
 		save_frame(arg[3], "7-de-regreso");
 		os_sleep_ms(2000);
+		print_lagged("al volver");
 	}
 
 	// Fuera del programa, para que cada cuadro lo dibuje la medición y no OBS

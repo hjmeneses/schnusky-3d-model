@@ -36,8 +36,18 @@ endif()
 
 target_sources(
   ${CMAKE_PROJECT_NAME}
-  PRIVATE src/plugin-main.c src/map-texture.c src/mesh.c src/model-source.c src/motion.c
+  PRIVATE
+    src/plugin-main.c
+    src/glb.c
+    src/image.c
+    src/loader.c
+    src/map-texture.c
+    src/mesh.c
+    src/model-source.c
+    src/motion.c
+    src/third-party.c
 )
+target_include_directories(${CMAKE_PROJECT_NAME} SYSTEM PRIVATE deps/cgltf deps/stb)
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
 

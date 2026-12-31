@@ -50,21 +50,28 @@ ctest --test-dir build_tests -C Release
 cmake -S tests -B build_tests -DOBS_DEPS="$PWD\.deps"
 cmake --build build_tests --config Release
 $env:PATH = "C:\Program Files\obs-studio\bin\64bit;$env:PATH"
-build_tests\Release\render-scenes.exe [-gl] "C:/Program Files/obs-studio" <dll> <carpeta data> <prefijo> [timing=1] [canvas=10] [hide=20]
+build_tests\Release\render-scenes.exe [-gl] "C:/Program Files/obs-studio" <dll> <carpeta data> <prefijo> [timing=1] [canvas=10] [hide=20] [model=<archivo.glb>] [wait=8]
 ```
+
+**Archivos `.glb` dañados** (`tests/damage-models.c`, en Linux con el detector de errores de memoria): altera modelos al azar y comprueba que ninguno tumbe el lector. El comando está al principio del archivo.
 
 **Prueba de humo:** fuente `schnusky_3d_model`. **Shaders revisados:** `data/effects/model.effect`.
 
-**Estado al 2026-12-30 (0.1.0, sin publicar)**
+**Estado al 2026-12-31 (0.1.0, sin publicar)**
 
 Probado:
 - Windows, libobs 33 sin ventana, D3D11 y OpenGL: fundido, corte, duración de la transición, vueltas de más, mapa de otro tamaño, imagen que no existe, 22 s oculto y de regreso. El cuadro de México, el que se queda quieto, es idéntico en D3D11 y OpenGL.
 - Lienzos de 8 bits, 10 bits SDR y HDR.
 - Costo del dibujo en una GTX 1650 Ti, en movimiento: 0.19 ms a 720p, 0.31 ms a 1080p y 0.56 ms a 4K. Quieto no se vuelve a dibujar.
 - OBS 33 en Ubuntu 26.04 (WSL, pantalla virtual, sin tarjeta de video): botones de guardar y olvidar, Propiedades abierta, renombrar una escena, modo estudio y 12 cambios de escena seguidos.
+- El globo, a mano, en OBS 33.1 beta para Windows.
+- Modelos `.glb`, con los de prueba de Khronos: metal y rugosidad, relieve, transparencias, colores por vértice, esqueletos y orientación. D3D11 contra OpenGL y los tres lienzos: sin diferencias a la vista (5 niveles de 255 como mucho).
+- Un ajedrez de 41 MB y 1.5 millones de triángulos: carga en 4 s sin detener el video y cuesta 1.6 ms a 720p. Un casco de 15 mil triángulos cuesta 0.22 ms.
+- En el OBS de Ubuntu: archivos comprimidos, vacíos o que no son modelos, ruta con acentos, textura WebP, cambiar de archivo a media carga y borrar la fuente a media carga.
+- Más de 30 mil archivos dañados al azar, sin cierres ni fugas.
 
 Falta:
-- Usarlo a mano en OBS para Windows.
+- Usar modelos `.glb` a mano en OBS para Windows.
 - macOS.
 
 Conocido:
@@ -118,21 +125,28 @@ ctest --test-dir build_tests -C Release
 cmake -S tests -B build_tests -DOBS_DEPS="$PWD\.deps"
 cmake --build build_tests --config Release
 $env:PATH = "C:\Program Files\obs-studio\bin\64bit;$env:PATH"
-build_tests\Release\render-scenes.exe [-gl] "C:/Program Files/obs-studio" <dll> <data folder> <prefix> [timing=1] [canvas=10] [hide=20]
+build_tests\Release\render-scenes.exe [-gl] "C:/Program Files/obs-studio" <dll> <data folder> <prefix> [timing=1] [canvas=10] [hide=20] [model=<file.glb>] [wait=8]
 ```
+
+**Damaged `.glb` files** (`tests/damage-models.c`, on Linux with the memory error checker): alters models at random and checks that none of them takes the reader down. The command is at the top of the file.
 
 **Smoke test:** source `schnusky_3d_model`. **Shaders checked:** `data/effects/model.effect`.
 
-**Status on 2026-12-30 (0.1.0, unreleased)**
+**Status on 2026-12-31 (0.1.0, unreleased)**
 
 Tested:
 - Windows, libobs 33 with no window, D3D11 and OpenGL: fade, cut, transition-length movement, extra turns, a map of another size, a missing image, 22 s hidden and back. The Mexico frame, the one that stays still, is identical in D3D11 and OpenGL.
 - 8-bit, 10-bit SDR and HDR canvases.
 - Drawing cost on a GTX 1650 Ti while moving: 0.19 ms at 720p, 0.31 ms at 1080p and 0.56 ms at 4K. When still, it is not redrawn.
 - OBS 33 on Ubuntu 26.04 (WSL, virtual display, no GPU): save and forget buttons, Properties open, renaming a scene, studio mode and 12 scene changes in a row.
+- The globe, by hand, in OBS 33.1 beta for Windows.
+- `.glb` models, with Khronos's samples: metal and roughness, relief, transparency, vertex colors, skeletons and orientation. D3D11 against OpenGL and the three canvases: no visible difference (5 levels out of 255 at most).
+- A 41 MB chess set with 1.5 million triangles: loads in 4 s without stalling the video and costs 1.6 ms at 720p. A helmet with 15 thousand triangles costs 0.22 ms.
+- In OBS on Ubuntu: compressed files, empty ones and files that are not models, a path with accents, a WebP texture, switching files halfway through loading and deleting the source halfway through loading.
+- Over 30 thousand randomly damaged files, with no crashes or leaks.
 
 Not yet:
-- Using it by hand in OBS for Windows.
+- Using `.glb` models by hand in OBS for Windows.
 - macOS.
 
 Known:

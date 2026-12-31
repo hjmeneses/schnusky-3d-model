@@ -1,5 +1,5 @@
 /*
- * Fuente "Modelo 3D": un globo que gira y se acerca al pasar de una escena a otra.
+ * Fuente "Modelo 3D": un globo o un modelo .glb que gira y se acerca al pasar de una escena a otra.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * La misma fuente se pone en varias escenas y guarda una pose para cada una. En cada cuadro se mira a
@@ -9,6 +9,7 @@
  * Los deslizadores de Propiedades son la pose que se está acomodando. Al llegar a una escena con pose
  * guardada, toman sus valores.
  */
+#include "glb.h"
 #include "map-texture.h"
 #include "mesh.h"
 #include "motion.h"
@@ -22,6 +23,8 @@
 #include <graphics/matrix4.h>
 #include <math.h>
 
+#define S_MODEL "model"
+#define S_MODEL_INFO "model_info"
 #define S_TEXTURE "texture"
 #define S_WIDTH "width"
 #define S_HEIGHT "height"
@@ -31,6 +34,8 @@
 #define S_TURNS "extra_turns"
 #define S_LIGHT_SIDE "light_side"
 #define S_LIGHT_HEIGHT "light_height"
+#define S_LIGHT_POWER "light_power"
+#define S_AMBIENT "ambient"
 #define S_NIGHT "night"
 #define S_AIR "atmosphere"
 #define S_AIR_COLOR "atmosphere_color"
@@ -46,6 +51,14 @@ static const char *const axis_keys[POSE_AXES] = {"lon", "lat", "roll", "size", "
 enum timing {
 	TIMING_OWN,
 	TIMING_TRANSITION,
+};
+
+/* Lo que se cuenta en Propiedades del archivo; lo escribe el hilo del video y lo lee la interfaz */
+enum file_state {
+	FILE_NONE,
+	FILE_LOADING,
+	FILE_READY,
+	FILE_FAILED, // más enum glb_error
 };
 
 #define GLOBE_COLUMNS 192
@@ -71,6 +84,7 @@ struct model {
 	int extra_turns;
 	struct vec3 light_dir;
 	float night, air;
+	float light_power, ambient;
 	struct vec4 air_color;
 	DARRAY(struct saved_pose) poses;
 
@@ -88,6 +102,11 @@ struct model {
 	float follow_time;
 	struct pose follow_pose;
 
+	// Uno de los dos: con archivo se dibuja el modelo; sin él, el globo
+	bool use_file;
+	struct loader file;
+	struct glb *glb;
+	volatile long file_state, triangles;
 	struct map_texture map;
 	gs_effect_t *effect;
 	struct mesh globe;
@@ -182,9 +201,15 @@ static void model_update(void *data, obs_data_t *settings)
 	m->air = (float)obs_data_get_double(settings, S_AIR) / 100.0f;
 	vec4_from_rgba_srgb(&m->air_color, (uint32_t)obs_data_get_int(settings, S_AIR_COLOR));
 
+	m->light_power = (float)obs_data_get_double(settings, S_LIGHT_POWER) / 100.0f;
+	m->ambient = (float)obs_data_get_double(settings, S_AMBIENT) / 100.0f;
+
+	const char *model = obs_data_get_string(settings, S_MODEL);
 	const char *texture = obs_data_get_string(settings, S_TEXTURE);
-	char *builtin = *texture ? NULL : obs_module_file("maps/earth.jpg");
-	map_texture_request(&m->map, builtin ? builtin : texture);
+	m->use_file = *model != 0;
+	char *builtin = m->use_file || *texture ? NULL : obs_module_file("maps/earth.jpg");
+	loader_request(&m->file, m->use_file ? model : NULL);
+	map_texture_request(&m->map, m->use_file ? NULL : builtin ? builtin : texture);
 	bfree(builtin);
 
 	read_poses(m, settings);
@@ -212,6 +237,8 @@ static void model_defaults(obs_data_t *settings)
 	obs_data_set_default_double(settings, S_DURATION, 2.0);
 	obs_data_set_default_double(settings, S_LIGHT_SIDE, -45.0);
 	obs_data_set_default_double(settings, S_LIGHT_HEIGHT, 25.0);
+	obs_data_set_default_double(settings, S_LIGHT_POWER, 100.0);
+	obs_data_set_default_double(settings, S_AMBIENT, 100.0);
 	obs_data_set_default_double(settings, S_NIGHT, 85.0);
 	obs_data_set_default_double(settings, S_AIR, 60.0);
 	obs_data_set_default_int(settings, S_AIR_COLOR, 0xFFFFB46E);
@@ -337,6 +364,49 @@ static void watch_scene(struct model *m, float seconds)
 	obs_source_release(program);
 }
 
+/* ---- archivo del modelo ---- */
+
+static void free_glb(void *glb)
+{
+	glb_free(glb);
+}
+
+static void *load_glb(const char *path, const volatile bool *cancel)
+{
+	return glb_load(path, cancel);
+}
+
+static void refresh_properties(void *param)
+{
+	obs_source_t *source = obs_weak_source_get_source(param);
+	if (source)
+		obs_source_update_properties(source);
+	obs_source_release(source);
+	obs_weak_source_release(param);
+}
+
+static void set_file_state(struct model *m, long state)
+{
+	if (os_atomic_set_long(&m->file_state, state) != state)
+		obs_queue_task(OBS_TASK_UI, refresh_properties, obs_source_get_weak_source(m->source), false);
+}
+
+static void poll_file(struct model *m)
+{
+	void *loaded;
+	if (!loader_poll(&m->file, &loaded)) {
+		if (m->file.running)
+			set_file_state(m, FILE_LOADING);
+		return;
+	}
+	glb_free(m->glb);
+	m->glb = loaded;
+	m->dirty = true;
+	os_atomic_set_long(&m->triangles, m->glb ? (long)m->glb->triangles : 0);
+	const enum glb_error error = m->glb ? m->glb->error : GLB_UNREADABLE;
+	set_file_state(m, !m->use_file ? FILE_NONE : error == GLB_OK ? FILE_READY : FILE_FAILED + (long)error);
+}
+
 /* ---- dibujo ---- */
 
 static void drop_targets(struct model *m)
@@ -358,6 +428,7 @@ static void model_tick(void *data, float seconds)
 	// Aunque no se vea: si se cargara al aparecer, el modelo llegaría tarde a la transición
 	if (map_texture_poll(&m->map))
 		m->dirty = true;
+	poll_file(m);
 
 	if (obs_source_showing(m->source)) {
 		m->hidden_for = 0.0f;
@@ -367,6 +438,8 @@ static void model_tick(void *data, float seconds)
 			obs_enter_graphics();
 			drop_targets(m);
 			map_texture_release(&m->map);
+			if (m->glb)
+				glb_release_textures(m->glb);
 			obs_leave_graphics();
 		}
 	}
@@ -412,7 +485,7 @@ static void set_light(const struct model *m, float outline)
 	set_float(e, "outline_radius", outline);
 }
 
-static void draw_globe(struct model *m, gs_texture_t *map)
+static void draw_subject(struct model *m, gs_texture_t *map)
 {
 	gs_effect_t *e = m->effect;
 	const float outline = 1.0f / sqrtf(1.0f - 1.0f / (CAMERA_DISTANCE * CAMERA_DISTANCE));
@@ -425,19 +498,26 @@ static void draw_globe(struct model *m, gs_texture_t *map)
 		set_vec3(e, names[i], &axis);
 	}
 	set_float(e, "camera_distance", CAMERA_DISTANCE);
-	set_light(m, outline);
-	gs_effect_set_texture_srgb(gs_effect_get_param_by_name(e, "image"), map);
 
 	set_camera(m, outline);
 	gs_enable_depth_test(true);
 	gs_depth_function(GS_LESS);
-	gs_enable_blending(false);
+	gs_enable_blending(true);
+	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
+	if (m->use_file) {
+		set_vec3(e, "light_dir", &m->light_dir);
+		set_float(e, "light_power", m->light_power);
+		set_float(e, "ambient", m->ambient);
+		glb_draw(m->glb, e, axes);
+		gs_enable_depth_test(false);
+		return;
+	}
+
+	set_light(m, outline);
+	gs_effect_set_texture_srgb(gs_effect_get_param_by_name(e, "image"), map);
 	while (gs_effect_loop(e, "Globe"))
 		mesh_draw(&m->globe);
-
 	if (m->air > 0.0f) {
-		gs_enable_blending(true);
-		gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
 		gs_matrix_translate3f(-AIR_QUAD * 0.5f, -AIR_QUAD * 0.5f, 0.0f);
 		set_light(m, outline);
 		while (gs_effect_loop(e, "Air"))
@@ -471,7 +551,7 @@ static void redraw(struct model *m, gs_texture_t *map)
 	gs_enable_framebuffer_srgb(true);
 
 	if (begin_target(&m->big, GS_Z24_S8, w, h)) {
-		draw_globe(m, map);
+		draw_subject(m, map);
 		gs_texrender_end(m->big);
 	}
 	if (begin_target(&m->result, GS_ZS_NONE, m->width, m->height)) {
@@ -493,8 +573,10 @@ static void model_render(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct model *m = data;
-	gs_texture_t *map = map_texture_get(&m->map);
-	if (!m->effect || !m->globe.vertices || !map)
+	gs_texture_t *map = m->use_file ? NULL : map_texture_get(&m->map);
+	const bool ready = m->use_file ? m->glb && m->glb->error == GLB_OK && glb_upload(m->glb)
+				       : m->globe.vertices && map;
+	if (!m->effect || !ready)
 		return;
 
 	// Quieto no se vuelve a dibujar; y aunque salga en varias vistas, se dibuja una vez por cuadro
@@ -611,6 +693,40 @@ static bool on_forget(obs_properties_t *props, obs_property_t *property, void *d
 
 /* ---- propiedades ---- */
 
+static void describe_file(obs_properties_t *props, const struct model *m)
+{
+	const long state = os_atomic_load_long(&m->file_state);
+	const char *text = state == FILE_LOADING                         ? "File.Loading"
+			   : state == FILE_READY                         ? "File.Ready"
+			   : state == FILE_FAILED + (long)GLB_COMPRESSED ? "File.Compressed"
+			   : state == FILE_FAILED + (long)GLB_EMPTY      ? "File.Empty"
+									 : "File.Unreadable";
+	struct dstr line = {0}, count = {0};
+	dstr_copy(&line, obs_module_text(text));
+	dstr_printf(&count, "%ld", os_atomic_load_long(&m->triangles));
+	dstr_replace(&line, "%1", count.array);
+	obs_property_set_description(obs_properties_get(props, S_MODEL_INFO), line.array);
+	dstr_free(&count);
+	dstr_free(&line);
+}
+
+/* Cada cosa enseña solo sus ajustes. El globo es un mapa: longitud y latitud; un modelo solo gira */
+static bool model_changed(obs_properties_t *props, obs_property_t *property, obs_data_t *settings)
+{
+	UNUSED_PARAMETER(property);
+	const bool file = *obs_data_get_string(settings, S_MODEL) != 0;
+	static const char *const only_globe[] = {S_TEXTURE, S_NIGHT, S_AIR, S_AIR_COLOR};
+	static const char *const only_file[] = {S_MODEL_INFO, S_LIGHT_POWER, S_AMBIENT};
+	for (size_t i = 0; i < OBS_COUNTOF(only_globe); i++)
+		obs_property_set_visible(obs_properties_get(props, only_globe[i]), !file);
+	for (size_t i = 0; i < OBS_COUNTOF(only_file); i++)
+		obs_property_set_visible(obs_properties_get(props, only_file[i]), file);
+	obs_property_set_description(obs_properties_get(props, "lon"),
+				     obs_module_text(file ? "TurnSide" : "Longitude"));
+	obs_property_set_description(obs_properties_get(props, "lat"), obs_module_text(file ? "TurnUp" : "Latitude"));
+	return true;
+}
+
 static obs_property_t *add_slider(obs_properties_t *props, const char *key, const char *text, double min, double max,
 				  double step, const char *suffix)
 {
@@ -624,6 +740,11 @@ static obs_properties_t *model_properties(void *data)
 	struct model *m = data;
 	obs_properties_t *props = obs_properties_create();
 	obs_property_t *p;
+
+	p = obs_properties_add_path(props, S_MODEL, obs_module_text("File"), OBS_PATH_FILE, "glTF (*.glb)", NULL);
+	obs_property_set_long_description(p, obs_module_text("File.Description"));
+	obs_property_set_modified_callback(p, model_changed);
+	obs_properties_add_text(props, S_MODEL_INFO, "", OBS_TEXT_INFO);
 
 	obs_properties_t *pose = obs_properties_create();
 	add_slider(pose, "lon", "Longitude", -180.0, 180.0, 0.1, "°");
@@ -657,6 +778,8 @@ static obs_properties_t *model_properties(void *data)
 	obs_property_set_long_description(p, obs_module_text("Texture.Description"));
 	add_slider(look, S_LIGHT_SIDE, "LightSide", -180.0, 180.0, 1.0, "°");
 	add_slider(look, S_LIGHT_HEIGHT, "LightHeight", -90.0, 90.0, 1.0, "°");
+	add_slider(look, S_LIGHT_POWER, "LightPower", 0.0, 300.0, 1.0, " %");
+	add_slider(look, S_AMBIENT, "Ambient", 0.0, 300.0, 1.0, " %");
 	add_slider(look, S_NIGHT, "Night", 0.0, 100.0, 1.0, " %");
 	add_slider(look, S_AIR, "Atmosphere", 0.0, 100.0, 1.0, " %");
 	obs_properties_add_color(look, S_AIR_COLOR, obs_module_text("AtmosphereColor"));
@@ -670,6 +793,7 @@ static obs_properties_t *model_properties(void *data)
 	if (m) {
 		obs_data_t *settings = obs_source_get_settings(m->source);
 		describe_scene(props, settings);
+		describe_file(props, m);
 		obs_data_release(settings);
 	}
 	return props;
@@ -688,6 +812,9 @@ static void *model_create(obs_data_t *settings, obs_source_t *source)
 	struct model *m = bzalloc(sizeof(*m));
 	m->source = source;
 	da_init(m->poses);
+	map_texture_init(&m->map);
+	m->file.load = load_glb;
+	m->file.discard = free_glb;
 
 	char *path = obs_module_file("effects/model.effect");
 	char *error = NULL;
@@ -707,8 +834,10 @@ static void *model_create(obs_data_t *settings, obs_source_t *source)
 static void model_destroy(void *data)
 {
 	struct model *m = data;
+	loader_free(&m->file);
 	obs_enter_graphics();
 	drop_targets(m);
+	glb_free(m->glb);
 	map_texture_free(&m->map);
 	mesh_free(&m->globe);
 	gs_effect_destroy(m->effect);

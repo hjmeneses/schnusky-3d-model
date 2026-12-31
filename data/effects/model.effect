@@ -16,11 +16,30 @@ uniform float air;            // 0 = sin atmósfera
 uniform float camera_distance;
 uniform float outline_radius; // radio con el que se ve la esfera, por la perspectiva
 
+// Modelos .glb
+uniform float4 base_color;
+uniform float3 emissive;
+uniform float4 surface;       // metal, rugosidad, fuerza del relieve, 1 = sin luz
+uniform float4 mode;          // corte de transparencia (-1 = no corta), 1 = transparente, 1 = dos caras, vidrio
+uniform texture2d base_map;
+uniform texture2d data_map;   // rojo = sombra de los rincones, verde = rugosidad, azul = metal
+uniform texture2d normal_map;
+uniform texture2d glow_map;
+uniform float light_power;
+uniform float ambient;
+
 sampler_state map_sampler {
 	Filter        = Anisotropy;
 	MaxAnisotropy = 16;
 	AddressU      = Wrap;
 	AddressV      = Clamp;
+};
+
+sampler_state model_sampler {
+	Filter        = Anisotropy;
+	MaxAnisotropy = 8;
+	AddressU      = Wrap;
+	AddressV      = Wrap;
 };
 
 sampler_state linear_clamp {
@@ -40,6 +59,21 @@ struct MeshOut {
 	float2 uv    : TEXCOORD0;
 	float3 norm  : TEXCOORD1;
 	float3 place : TEXCOORD2;
+};
+
+struct ModelIn {
+	float4 pos  : POSITION;
+	float3 norm : NORMAL;
+	float4 tint : COLOR;
+	float2 uv   : TEXCOORD0;
+};
+
+struct ModelOut {
+	float4 pos   : POSITION;
+	float2 uv    : TEXCOORD0;
+	float3 norm  : TEXCOORD1;
+	float3 place : TEXCOORD2;
+	float4 tint  : TEXCOORD3;
 };
 
 struct FlatIn {
@@ -64,6 +98,17 @@ MeshOut VSMesh(MeshIn v_in)
 	v_out.norm = turned(v_in.norm);
 	v_out.pos = mul(float4(v_out.place, 1.0), ViewProj);
 	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+ModelOut VSModel(ModelIn v_in)
+{
+	ModelOut v_out;
+	v_out.place = turned(v_in.pos.xyz);
+	v_out.norm = turned(v_in.norm);
+	v_out.pos = mul(float4(v_out.place, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	v_out.tint = v_in.tint;
 	return v_out;
 }
 
@@ -112,6 +157,110 @@ float4 PSAir(FlatOut v_in) : TARGET
 	return float4(air_color * glow, glow);
 }
 
+// Relieve sin tangentes en la malla: salen de cómo cambian la posición y las coordenadas de textura
+float3 bumped(float3 n, float3 place, float2 uv, float3 bump)
+{
+	float3 dx = ddx(place);
+	float3 dy = ddy(place);
+	float2 du = ddx(uv);
+	float2 dv = ddy(uv);
+	float3 across_y = cross(dy, n);
+	float3 across_x = cross(n, dx);
+	float side = dot(dx, across_y) < 0.0 ? -1.0 : 1.0;
+	float3 t = (across_y * du.x + across_x * dv.x) * side;
+	float3 b = (across_y * du.y + across_x * dv.y) * side;
+	float size = max(dot(t, t), dot(b, b));
+	if (size < 0.00000000000001)
+		return n;
+	// En glTF la imagen empieza arriba, pero su verde apunta hacia arriba
+	return normalize((t * bump.x - b * bump.y) / sqrt(size) + n * bump.z);
+}
+
+// Lo que rodea al modelo: cielo claro, suelo oscuro y un panel de luz ancho del lado contrario al sol,
+// para que los metales tengan algo que reflejar
+float surroundings(float3 dir, float rough)
+{
+	float blur = 0.12 + rough;
+	float sky = lerp(0.18, 1.0, smoothstep(-blur, blur, dir.y));
+	float3 panel_dir = normalize(float3(-light_dir.x, 0.35, 0.45));
+	float panel = smoothstep(0.75 - 0.6 * rough, 0.95, dot(dir, panel_dir)) * lerp(1.4, 0.35, rough);
+	return sky + panel;
+}
+
+// Cuánto refleja una superficie de todo su alrededor (aproximación de Karis)
+float3 reflected(float3 f0, float rough, float ndv)
+{
+	float4 r = rough * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
+	float a = min(r.x * r.x, exp2(-9.28 * ndv)) * r.x + r.y;
+	float2 k = float2(-1.04, 1.04) * a + r.zw;
+	return f0 * k.x + k.y;
+}
+
+// Khronos PBR Neutral: respeta los colores y solo comprime los brillos
+float3 tone_mapped(float3 color)
+{
+	float low = min(color.r, min(color.g, color.b));
+	float offset = low < 0.08 ? low - 6.25 * low * low : 0.04;
+	color -= offset;
+	float peak = max(color.r, max(color.g, color.b));
+	if (peak < 0.76)
+		return color;
+	float new_peak = 1.0 - 0.0576 / (peak + 0.24 - 0.76);
+	color *= new_peak / peak;
+	float g = 1.0 - 1.0 / (0.15 * (peak - new_peak) + 1.0);
+	return lerp(color, float3(new_peak, new_peak, new_peak), g);
+}
+
+float4 PSModel(ModelOut v_in) : TARGET
+{
+	float4 base = base_map.Sample(model_sampler, v_in.uv) * base_color * v_in.tint;
+	float3 data = data_map.Sample(model_sampler, v_in.uv).rgb;
+	float3 bump = normal_map.Sample(model_sampler, v_in.uv).rgb * 2.0 - 1.0;
+	float3 glow = glow_map.Sample(model_sampler, v_in.uv).rgb * emissive;
+	if (base.a < mode.x)
+		discard;
+	float alpha = lerp(1.0, base.a, mode.y);
+	if (surface.w > 0.5)
+		return float4(base.rgb * alpha, alpha);
+
+	float3 v = normalize(float3(0.0, 0.0, camera_distance) - v_in.place);
+	float3 n = normalize(v_in.norm);
+	if (mode.z > 0.5 && dot(n, v) < 0.0)
+		n = -n;
+	n = bumped(n, v_in.place, v_in.uv, bump * float3(surface.z, surface.z, 1.0));
+
+	float metal = saturate(data.b * surface.x);
+	float rough = clamp(data.g * surface.y, 0.05, 1.0);
+	float3 f0 = lerp(float3(0.04, 0.04, 0.04), base.rgb, metal);
+	float3 diffuse = base.rgb * (1.0 - metal);
+	float3 h = normalize(light_dir + v);
+	float ndl = saturate(dot(n, light_dir));
+	float ndv = max(abs(dot(n, v)), 0.001);
+	float ndh = saturate(dot(n, h));
+	float a = rough * rough;
+	float a2 = a * a;
+
+	// Sol: difuso más reflejo GGX
+	float spread = ndh * ndh * (a2 - 1.0) + 1.0;
+	float shine = a2 / (spread * spread);
+	float shadowing = 0.5 / (ndl * (ndv * (1.0 - a) + a) + ndv * (ndl * (1.0 - a) + a));
+	float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(v, h)), 5.0);
+	float3 matte = diffuse * (1.0 - fresnel) * ndl * light_power;
+	float3 gloss = fresnel * min(shine * shadowing, 40.0) * ndl * light_power;
+
+	// Alrededor
+	matte += diffuse * lerp(0.35, 1.0, n.y * 0.5 + 0.5) * ambient * data.r;
+	gloss += reflected(f0, rough, ndv) * surroundings(reflect(-v, n), rough) * ambient * data.r;
+
+	// El vidrio deja ver lo de atrás, menos donde refleja
+	if (mode.w > 0.0) {
+		float cover = alpha * (1.0 - 0.85 * mode.w);
+		float mirror = max(gloss.r, max(gloss.g, gloss.b));
+		return float4(tone_mapped(matte * cover + gloss + glow), saturate(cover + mirror));
+	}
+	return float4(tone_mapped(matte + gloss + glow) * alpha, alpha);
+}
+
 float4 PSCopy(FlatOut v_in) : TARGET
 {
 	return image.Sample(linear_clamp, v_in.uv);
@@ -126,8 +275,16 @@ technique Globe
 	}
 }
 
-technique Air
+technique Model
 {
+	pass
+	{
+		vertex_shader = VSModel(v_in);
+		pixel_shader  = PSModel(v_in);
+	}
+}
+
+technique Air{
 	pass
 	{
 		vertex_shader = VSFlat(v_in);
